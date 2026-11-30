@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.angular/
+pnpm-lock.yaml
+**/generated/
+playwright-report/
+test-results/
+*.md

@@ -1,0 +1,40 @@
+# Local services. `pnpm db:up` starts PostgreSQL; `docker compose --profile tracing up -d`
+# adds Jaeger for viewing traces at http://localhost:16686.
+name: enterprise-fullstack-starter
+
+services:
+  db:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_USER: expenses
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: expenses
+    ports: ['127.0.0.1:5442:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U expenses -d expenses']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  db-test:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_USER: expenses
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: expenses_test
+    ports: ['127.0.0.1:5443:5432']
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U expenses -d expenses_test']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    profiles: [tracing]
+    ports: ['127.0.0.1:16686:16686', '127.0.0.1:4318:4318']
+
+volumes:
+  pgdata:

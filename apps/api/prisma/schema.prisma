@@ -1,0 +1,99 @@
+// Expense approvals: employees submit claims, their manager approves or rejects,
+// finance pays. Every status change is recorded in claim_events (append-only).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  EMPLOYEE
+  MANAGER
+  FINANCE
+  ADMIN
+}
+
+enum ClaimStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum ClaimCategory {
+  TRAVEL
+  MEALS
+  LODGING
+  EQUIPMENT
+  SOFTWARE
+  TRAINING
+  OTHER
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  role         Role     @default(EMPLOYEE)
+  /// The manager who approves this person's claims.
+  managerId    String?  @map("manager_id") @db.Uuid
+  manager      User?    @relation("Reports", fields: [managerId], references: [id], onDelete: SetNull)
+  reports      User[]   @relation("Reports")
+  active       Boolean  @default(true)
+  /// Embedded in session tokens; incrementing it revokes every session (logout).
+  sessionVersion Int    @default(0) @map("session_version")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  claims Claim[]      @relation("ClaimOwner")
+  events ClaimEvent[]
+
+  @@index([managerId])
+  @@map("users")
+}
+
+model Claim {
+  id          String        @id @default(uuid()) @db.Uuid
+  ownerId     String        @map("owner_id") @db.Uuid
+  owner       User          @relation("ClaimOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  title       String
+  description String        @default("")
+  category    ClaimCategory
+  /// Money as integer minor units (cents): no floating-point rounding.
+  amountCents Int           @map("amount_cents")
+  currency    String        @default("USD") @db.Char(3)
+  expenseDate DateTime      @map("expense_date") @db.Date
+  status      ClaimStatus   @default(DRAFT)
+  /// Optimistic concurrency: every update must name the version it read.
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  events ClaimEvent[]
+
+  @@index([ownerId, status])
+  @@index([status])
+  @@map("claims")
+}
+
+model ClaimEvent {
+  id        String       @id @default(uuid()) @db.Uuid
+  claimId   String       @map("claim_id") @db.Uuid
+  claim     Claim        @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  actorId   String       @map("actor_id") @db.Uuid
+  actor     User         @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  /// Null when the claim is created.
+  fromStatus ClaimStatus? @map("from_status")
+  toStatus  ClaimStatus  @map("to_status")
+  note      String       @default("")
+  at        DateTime     @default(now())
+
+  @@index([claimId, at])
+  @@map("claim_events")
+}

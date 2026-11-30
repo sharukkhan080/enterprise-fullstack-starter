@@ -1,0 +1,30 @@
+{
+  "name": "enterprise-fullstack-starter",
+  "private": true,
+  "description": "Reference full-stack app: expense approvals with Angular, NestJS, PostgreSQL and Prisma.",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=9.15.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c magenta,cyan \"pnpm --filter api dev\" \"pnpm --filter web start\"",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:integration": "pnpm --filter api test:integration",
+    "test:e2e": "pnpm --filter e2e test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "db:up": "docker compose up -d --wait db",
+    "db:test:up": "docker compose up -d --wait db-test",
+    "db:migrate": "pnpm --filter api db:migrate",
+    "db:seed": "pnpm --filter api db:seed"
+  },
+  "devDependencies": {
+    "concurrently": "9.2.1",
+    "prettier": "3.10.1"
+  }
+}
