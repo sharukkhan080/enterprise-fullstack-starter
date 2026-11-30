@@ -40,6 +40,13 @@ export class Env {
   @Max(24 * 60)
   SESSION_MINUTES = 480;
 
+  /** Sign-in attempts allowed per client per minute (brute-force protection). */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  LOGIN_ATTEMPTS_PER_MINUTE = 5;
+
   @IsOptional()
   @IsUrl({ require_tld: false, require_protocol: true })
   OTEL_EXPORTER_OTLP_ENDPOINT?: string;

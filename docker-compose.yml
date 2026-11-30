@@ -31,6 +31,34 @@ services:
       timeout: 3s
       retries: 20
 
+  # Full stack in containers: `docker compose --profile app up --build`, then open
+  # http://localhost:8088. Load demo data with `docker compose run --rm migrate npx tsx prisma/seed.ts`.
+  migrate:
+    profiles: [app]
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: migrate }
+    environment:
+      DATABASE_URL: postgresql://expenses:${POSTGRES_PASSWORD}@db:5432/expenses
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    profiles: [app]
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: runtime }
+    environment:
+      DATABASE_URL: postgresql://expenses:${POSTGRES_PASSWORD}@db:5432/expenses
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      WEB_ORIGIN: http://localhost:8088
+      OTEL_SERVICE_NAME: expenses-api
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    profiles: [app]
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports: ['127.0.0.1:8088:8080']
+    depends_on:
+      api: { condition: service_healthy }
+
   jaeger:
     image: jaegertracing/all-in-one:1.76.0
     profiles: [tracing]

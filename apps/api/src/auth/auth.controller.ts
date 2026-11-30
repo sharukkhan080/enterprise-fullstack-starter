@@ -11,6 +11,11 @@ import { CurrentUser, Public } from './decorators';
 import { DUMMY_HASH, verifyPassword } from './password';
 import { SessionService } from './session.service';
 
+/** Read at request time; the value was validated at startup (config.ts). */
+function loginAttemptsPerMinute(): number {
+  return Number(process.env['LOGIN_ATTEMPTS_PER_MINUTE'] ?? 5);
+}
+
 export class LoginDto {
   /** @example "erin.employee@example.com" */
   @IsEmail()
@@ -36,9 +41,9 @@ export class AuthController {
     this.secure = config.get('NODE_ENV', { infer: true }) === 'production';
   }
 
-  /** Signs in and sets the session cookie. Five attempts per minute per client. */
+  /** Signs in and sets the session cookie. Attempts are limited per client (LOGIN_ATTEMPTS_PER_MINUTE, default 5). */
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: loginAttemptsPerMinute, ttl: 60_000 } })
   @Post('login')
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response): Promise<AuthUser> {

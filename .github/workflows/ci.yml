@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Throwaway credentials for the CI database service only.
+  POSTGRES_PASSWORD: ci-password
+  DATABASE_URL: postgresql://expenses:ci-password@127.0.0.1:5432/expenses
+  TEST_DATABASE_URL: postgresql://expenses:ci-password@127.0.0.1:5432/expenses_test
+  JWT_SECRET: ci-only-secret-that-is-long-enough-for-hs256
+  NG_CLI_ANALYTICS: 'false'
+
+jobs:
+  check:
+    name: Format, lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+  integration-e2e:
+    name: Integration and end-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17.11-alpine
+        env:
+          POSTGRES_USER: expenses
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: expenses_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U expenses -d expenses_test"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:integration
+      - run: pnpm --filter api build
+      - run: pnpm --filter e2e exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+
+  docker:
+    name: Containers build and run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start the stack (database, migrations, API, nginx)
+        run: docker compose --profile app up -d --build --wait
+      - name: Seed demo data
+        run: docker compose --profile app run --rm migrate npx tsx prisma/seed.ts
+      - name: Smoke test through nginx
+        run: |
+          set -euo pipefail
+          base=http://localhost:8088
+          curl -fsS $base/api/health
+          curl -fsS -c jar -H 'Content-Type: application/json' -H "Origin: $base"             -d '{"email":"maya.manager@example.com","password":"demo-password-123"}' $base/api/auth/login > /dev/null
+          curl -fsS -b jar "$base/api/claims?scope=team" | grep -q '"total"'
+          curl -fsS -o /dev/null $base/claims/new
+          curl -fsSI $base/ | grep -qi 'content-security-policy'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --profile app logs --no-color
